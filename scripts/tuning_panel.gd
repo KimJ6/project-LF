@@ -48,7 +48,7 @@ func _build_panel() -> void:
 	_drift_toggle.toggled.connect(_on_drift_toggled)
 
 	_message = Label.new()
-	_message.text = "게임 키보드는 이동에 사용됩니다. 수치는 마우스 화살표/휠로 조절합니다. 대시 거리는 다음 대시부터 적용됩니다."
+	_message.text = "수치 칸을 클릭해 키보드로 입력하거나 마우스 화살표/휠로 조절하세요. 수치 입력 중에는 게임 조작 키가 적용되지 않습니다. 대시 거리는 다음 대시부터 적용됩니다."
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layout.add_child(_message)
 
@@ -64,8 +64,8 @@ func _add_spin_row(parent: VBoxContainer, title: String, minimum: float, maximum
 	spin.max_value = maximum
 	spin.step = step
 	spin.suffix = suffix
-	spin.editable = false
-	spin.focus_mode = Control.FOCUS_NONE
+	spin.editable = true
+	spin.focus_mode = Control.FOCUS_ALL
 	spin.custom_minimum_size.x = 112.0
 	row.add_child(spin)
 	return spin

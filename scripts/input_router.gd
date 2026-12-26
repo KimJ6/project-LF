@@ -18,6 +18,10 @@ var _last_tap_direction := 0
 var _last_tap_time_ms := -10000
 
 func _input(event: InputEvent) -> void:
+	# SpinBox의 LineEdit가 포커스를 가진 동안에는 입력 문자를 게임 조작으로도 처리하지 않는다.
+	# 패널 밖에서는 기존대로 게임 입력을 받으므로 패널 사용 후 바로 플레이할 수 있다.
+	if _is_editing_tuning_value():
+		return
 	if event is InputEventKey and event.echo:
 		return
 	var axis_changed := false
@@ -56,6 +60,17 @@ func _input(event: InputEvent) -> void:
 			swap_requested.emit(index)
 		if event.is_action_pressed("skill_%d" % (index + 1)):
 			skill_pressed.emit(index)
+
+func _is_editing_tuning_value() -> bool:
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	if not focus_owner is LineEdit:
+		return false
+	var parent := focus_owner.get_parent()
+	while parent != null:
+		if parent is SpinBox:
+			return parent.editable
+		parent = parent.get_parent()
+	return false
 
 func _register_direction_tap(direction: int) -> void:
 	var now := Time.get_ticks_msec()
