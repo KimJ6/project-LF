@@ -77,3 +77,5 @@ func _draw() -> void:
 			draw_line(rect.position, Vector2(rect.end.x, rect.position.y), Color("c4ad75"), 4.0 if kind == "floor" else 2.0)
 
 
+
+

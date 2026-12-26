@@ -1,0 +1,34 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/prototype.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/endless_belt.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/input_router.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/player_actions.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/tuning_panel.gd" id="5"]
+
+[node name="PrototypeTuning" type="Node2D"]
+script = ExtResource("1")
+
+[node name="EndlessBelt" type="Node2D" parent="."]
+script = ExtResource("2")
+
+[node name="Party" type="Node2D" parent="."]
+
+[node name="InputRouter" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="PlayerActions" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(640, 360)
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="DebugLabel" type="Label" parent="CanvasLayer"]
+offset_left = 18.0
+offset_top = 14.0
+theme_override_font_sizes/font_size = 18
+
+[node name="TuningPanel" type="CanvasLayer" parent="."]
+script = ExtResource("5")
