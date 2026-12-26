@@ -1,6 +1,8 @@
 extends Node2D
 
-@export var conveyor_speed := 170.0
+@export_range(0.0, 800.0, 10.0) var conveyor_speed := 170.0:
+	set(value):
+		conveyor_speed = clampf(value, 0.0, 800.0)
 @export var segment_width := 640.0
 @export_range(3, 20) var segment_count := 10
 @export_range(0.0, 1.0) var ground_obstacle_chance := 0.72

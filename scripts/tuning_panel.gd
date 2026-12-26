@@ -32,7 +32,7 @@ func _build_panel() -> void:
 	heading.add_theme_font_size_override("font_size", 18)
 	layout.add_child(heading)
 
-	_belt_speed = _add_spin_row(layout, "맵 벨트 속도", 0.0, 1000.0, 10.0, " px/s")
+	_belt_speed = _add_spin_row(layout, "맵 벨트 속도 (최대 800)", 0.0, 800.0, 10.0, " px/s")
 	_movement_speed = _add_spin_row(layout, "캐릭터 좌우 속도", 0.0, 2000.0, 10.0, " px/s")
 	_dash_speed = _add_spin_row(layout, "대시 속도", 0.0, 3000.0, 10.0, " px/s")
 	_dash_distance = _add_spin_row(layout, "대시 거리", 0.0, 500.0, 5.0, " px")

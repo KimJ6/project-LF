@@ -5,8 +5,10 @@ class_name RunnerCharacter
 @export var movement_speed := 420.0
 @export var dash_speed := 900.0
 @export var dash_distance := 150.0
+@export var vertical_dash_speed := 900.0
 @export var dodge_speed := 850.0
 @export var dodge_duration := 0.18
+@export var air_turn_resistance := 2800.0
 @export var jump_speed := 390.0
 @export var double_jump_speed := 370.0
 @export var gravity := 980.0
@@ -17,6 +19,7 @@ var _horizontal_axis := 0.0
 var _jump_requested := false
 var _dash_direction := 1
 var _dash_distance_left := 0.0
+var _vertical_dash_distance_left := 0.0
 var _dodge_direction := 1
 var _dodge_time_left := 0.0
 var _last_direction := 1
@@ -33,6 +36,16 @@ func request_jump() -> void:
 func request_dash(direction: int) -> void:
 	_dash_direction = direction
 	_dash_distance_left = maxf(0.0, dash_distance)
+
+func request_vertical_dash() -> void:
+	var safe_gravity := maxf(gravity, 1.0)
+	var double_jump_height := (jump_speed * jump_speed + double_jump_speed * double_jump_speed) / (2.0 * safe_gravity)
+	var character_height := 74.0
+	if get_child_count() > 0 and get_child(0) is CollisionShape2D:
+		var collision_shape := get_child(0) as CollisionShape2D
+		if collision_shape.shape is CapsuleShape2D:
+			character_height = (collision_shape.shape as CapsuleShape2D).height
+	_vertical_dash_distance_left = double_jump_height + character_height * 0.5
 
 func request_dodge() -> void:
 	_dodge_direction = _last_direction
@@ -67,7 +80,17 @@ func _physics_process(delta: float) -> void:
 		else:
 			_dash_distance_left = 0.0
 
+	var special_horizontal_move := _dodge_time_left > 0.0 or _dash_distance_left > 0.0
+	if not is_on_floor() and not special_horizontal_move and air_turn_resistance > 0.0 and not is_zero_approx(relative_speed) and not is_zero_approx(velocity.x):
+		if signf(relative_speed) != signf(velocity.x):
+			relative_speed = move_toward(velocity.x, 0.0, air_turn_resistance * delta)
 	velocity.x = relative_speed
-	if not is_on_floor():
+	if _vertical_dash_distance_left > 0.0 and vertical_dash_speed > 0.0:
+		var vertical_step := minf(_vertical_dash_distance_left, vertical_dash_speed * delta)
+		velocity.y = -vertical_step / delta
+		_vertical_dash_distance_left -= vertical_step
+	elif not is_on_floor():
 		velocity.y += gravity * delta
+	else:
+		_vertical_dash_distance_left = 0.0
 	move_and_slide()
