@@ -1,96 +1,211 @@
 extends "res://scripts/character_base.gd"
 class_name RunnerCharacter
 
-@export var belt_speed := 170.0
-@export var movement_speed := 420.0
-@export var dash_speed := 900.0
-@export var dash_distance := 150.0
-@export var vertical_dash_speed := 900.0
-@export var dodge_speed := 850.0
-@export var dodge_duration := 0.18
+const Tuning = preload("res://scripts/action_tuning.gd")
+const SPRITE_GROUND_OFFSET_Y := -56.0
+const REFERENCE_BELT_SPEED := 170.0
+const SHEETS := {
+	"idle": preload("res://resource/sprites/katana_fox/idle.png"),
+	"run": preload("res://resource/sprites/katana_fox/run.png"),
+	"jump": preload("res://resource/sprites/katana_fox/jump.png"),
+	"double_jump": preload("res://resource/sprites/katana_fox/double_jump.png"),
+	"dash": preload("res://resource/sprites/katana_fox/dash.png"),
+	"attack_ground": preload("res://resource/sprites/katana_fox/attack_ground_3f.png"),
+	"attack_air": preload("res://resource/sprites/katana_fox/attack_air_3f.png"),
+	"block_run": preload("res://resource/sprites/katana_fox/block_run.png"),
+	"block_air": preload("res://resource/sprites/katana_fox/block_air.png"),
+}
+
 @export var air_turn_resistance := 2800.0
 @export var jump_speed := 390.0
 @export var double_jump_speed := 370.0
 @export var gravity := 980.0
 @export_range(1, 2) var jump_count_limit := 2
 
-var drift_backward_without_input := false
+var tuning: Tuning
+var grounded := false
+var facing := 1
+var jumps_used := 0
+var up_jumps_used := 0
+var _air_jump_used := false
 var _horizontal_axis := 0.0
 var _jump_requested := false
 var _dash_direction := 1
 var _dash_distance_left := 0.0
-var _vertical_dash_distance_left := 0.0
+var _active_dash_speed := 0.0
+var _up_distance_left := 0.0
+var _active_up_speed := 0.0
+var _up_was_moving := false
 var _dodge_direction := 1
 var _dodge_time_left := 0.0
-var _last_direction := 1
-var jumps_used := 0
+var _active_dodge_speed := 0.0
+var _horizontal_pose := false
+var _horizontal_pose_direction := 1
+var _sprite := Sprite2D.new()
+var _pose := ""
+var _pose_time := 0.0
+
+func _ready() -> void:
+	super._ready()
+	# The grounded frames end at row 127; the last 16 px are transparent.
+	_sprite.position.y = SPRITE_GROUND_OFFSET_Y
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_sprite)
+	update_visual(0.0, 0, false, 1, false)
+
+func _draw() -> void:
+	pass
 
 func set_horizontal_axis(axis: float) -> void:
 	_horizontal_axis = axis
 	if not is_zero_approx(axis):
-		_last_direction = 1 if axis > 0.0 else -1
+		facing = 1 if axis > 0.0 else -1
 
 func request_jump() -> void:
 	_jump_requested = true
 
+func is_airborne() -> bool:
+	return not grounded or _up_distance_left > 0.0 or (_jump_requested and _can_jump())
+
 func request_dash(direction: int) -> void:
+	if is_airborne() and not tuning.air_dash:
+		return
 	_dash_direction = direction
-	_dash_distance_left = maxf(0.0, dash_distance)
+	_dash_distance_left = tuning.dash_distance
+	_active_dash_speed = tuning.dash_speed
 
-func request_vertical_dash() -> void:
-	var safe_gravity := maxf(gravity, 1.0)
-	var double_jump_height := (jump_speed * jump_speed + double_jump_speed * double_jump_speed) / (2.0 * safe_gravity)
-	var character_height := 74.0
-	if get_child_count() > 0 and get_child(0) is CollisionShape2D:
-		var collision_shape := get_child(0) as CollisionShape2D
-		if collision_shape.shape is CapsuleShape2D:
-			character_height = (collision_shape.shape as CapsuleShape2D).height
-	_vertical_dash_distance_left = double_jump_height + character_height * 0.5
+func request_up_jump() -> void:
+	if not (tuning.air_up_jump if is_airborne() else tuning.ground_up_jump):
+		return
+	if up_jumps_used >= tuning.up_jump_limit:
+		return
+	if tuning.share_second_jump and (_air_jump_used or up_jumps_used > 0):
+		return
+	if tuning.up_jump_distance <= 0.0 or tuning.up_jump_speed <= 0.0:
+		return
+	up_jumps_used += 1
+	_up_distance_left = tuning.up_jump_distance
+	_active_up_speed = tuning.up_jump_speed
 
-func request_dodge() -> void:
-	_dodge_direction = _last_direction
-	_dodge_time_left = dodge_duration
+func request_dodge() -> bool:
+	if (is_airborne() and not tuning.air_dodge) or tuning.dodge_duration <= 0.0:
+		return false
+	_dodge_direction = facing
+	_dodge_time_left = tuning.dodge_duration
+	_active_dodge_speed = tuning.dodge_speed
+	return true
 
 func copy_motion_from(source: RunnerCharacter) -> void:
 	global_position = source.global_position
 	velocity = source.velocity
+	grounded = source.grounded
 	jumps_used = source.jumps_used
-	_last_direction = source._last_direction
+	up_jumps_used = source.up_jumps_used
+	_air_jump_used = source._air_jump_used
+	facing = source.facing
+	_jump_requested = false
+	_dash_distance_left = 0.0
+	_dodge_time_left = 0.0
+	_up_distance_left = source._up_distance_left
+	_active_up_speed = source._active_up_speed
+	_up_was_moving = source._up_was_moving
+	_horizontal_pose = false
+
+func _can_jump() -> bool:
+	return jumps_used < jump_count_limit and (not tuning.share_second_jump or up_jumps_used == 0)
 
 func _physics_process(delta: float) -> void:
-	if is_on_floor() and velocity.y >= 0.0:
-		jumps_used = 0
-	if _jump_requested:
-		if jumps_used < jump_count_limit:
-			velocity.y = -jump_speed if jumps_used == 0 else -double_jump_speed
-			jumps_used += 1
-		_jump_requested = false
+	var was_grounded := grounded
+	var jumping := _jump_requested and _can_jump()
+	if jumping:
+		_air_jump_used = _air_jump_used or not grounded
+		velocity.y = -jump_speed if jumps_used == 0 else -double_jump_speed
+		jumps_used += 1
+	_jump_requested = false
 
-	var relative_speed := _horizontal_axis * movement_speed
-	if is_zero_approx(_horizontal_axis) and drift_backward_without_input:
-		relative_speed = -belt_speed
+	var speed := _horizontal_axis * tuning.movement_speed
+	if is_zero_approx(_horizontal_axis) and tuning.drift:
+		speed = -tuning.effective_belt_speed()
+	_horizontal_pose = false
 	if _dodge_time_left > 0.0:
+		speed = _dodge_direction * _active_dodge_speed * minf(_dodge_time_left, delta) / delta
 		_dodge_time_left = maxf(0.0, _dodge_time_left - delta)
-		relative_speed = _dodge_direction * dodge_speed
-	elif _dash_distance_left > 0.0:
-		if dash_speed > 0.0:
-			var dash_step := minf(_dash_distance_left, dash_speed * delta)
-			relative_speed = _dash_direction * dash_step / delta
-			_dash_distance_left -= dash_step
-		else:
-			_dash_distance_left = 0.0
+		_horizontal_pose = true
+		_horizontal_pose_direction = _dodge_direction
+	elif _dash_distance_left > 0.0 and _active_dash_speed > 0.0:
+		var dash_step := minf(_dash_distance_left, _active_dash_speed * delta)
+		speed = _dash_direction * dash_step / delta
+		_dash_distance_left -= dash_step
+		_horizontal_pose = true
+		_horizontal_pose_direction = _dash_direction
 
-	var special_horizontal_move := _dodge_time_left > 0.0 or _dash_distance_left > 0.0
-	if not is_on_floor() and not special_horizontal_move and air_turn_resistance > 0.0 and not is_zero_approx(relative_speed) and not is_zero_approx(velocity.x):
-		if signf(relative_speed) != signf(velocity.x):
-			relative_speed = move_toward(velocity.x, 0.0, air_turn_resistance * delta)
-	velocity.x = relative_speed
-	if _vertical_dash_distance_left > 0.0 and vertical_dash_speed > 0.0:
-		var vertical_step := minf(_vertical_dash_distance_left, vertical_dash_speed * delta)
-		velocity.y = -vertical_step / delta
-		_vertical_dash_distance_left -= vertical_step
-	elif not is_on_floor():
-		velocity.y += gravity * delta
+	if not grounded and not _horizontal_pose and air_turn_resistance > 0.0 and not is_zero_approx(speed) and not is_zero_approx(velocity.x):
+		if signf(speed) != signf(velocity.x):
+			speed = move_toward(velocity.x, 0.0, air_turn_resistance * delta)
+	velocity.x = speed
+
+	var moving_up := _up_distance_left > 0.0
+	if moving_up:
+		var step := minf(_up_distance_left, _active_up_speed * delta)
+		velocity.y = -step / delta
+		_up_distance_left -= step
 	else:
-		_vertical_dash_distance_left = 0.0
+		if _up_was_moving and not jumping:
+			velocity.y = 0.0
+		velocity.y += gravity * delta
+	_up_was_moving = moving_up
 	move_and_slide()
+	grounded = is_on_floor()
+	if is_on_ceiling():
+		_up_distance_left = 0.0
+	if grounded and (not was_grounded or moving_up):
+		jumps_used = 0
+		up_jumps_used = 0
+		_air_jump_used = false
+		_up_distance_left = 0.0
+
+func update_visual(delta: float, attack_step: int, attack_airborne: bool, attack_facing: int, guarding: bool) -> void:
+	var pose := "idle"
+	var direction := facing
+	var belt_speed := tuning.effective_belt_speed()
+	var has_move_input := not is_zero_approx(_horizontal_axis)
+	if attack_step > 0:
+		pose = "attack_air" if attack_airborne else "attack_ground"
+		direction = attack_facing
+	elif _up_was_moving:
+		pose = "jump"
+	elif _horizontal_pose:
+		pose = "dash"
+		direction = _horizontal_pose_direction
+	elif guarding:
+		pose = "block_run" if grounded else "block_air"
+	elif not grounded:
+		pose = "double_jump" if jumps_used > 1 else "jump"
+	elif has_move_input or belt_speed > 0.0:
+		pose = "run"
+		if not has_move_input:
+			direction = 1
+
+	if pose != _pose:
+		_pose = pose
+		_pose_time = 0.0
+		_sprite.texture = SHEETS[pose]
+		_sprite.hframes = int(_sprite.texture.get_width() / 192.0)
+	_sprite.flip_h = direction < 0
+	if attack_step > 0:
+		_sprite.frame = attack_step - 1
+	else:
+		var playback_scale := tuning.animation_speed
+		if pose == "run":
+			var belt_scale := clampf(belt_speed / REFERENCE_BELT_SPEED, 0.25, 2.5)
+			if has_move_input:
+				var direction_scale := tuning.run_left_speed_scale if _horizontal_axis < 0.0 else tuning.run_right_speed_scale
+				playback_scale *= maxf(1.0, belt_scale) * direction_scale
+			else:
+				playback_scale *= belt_scale
+		_pose_time += delta * playback_scale
+		var frame := int(_pose_time * 12.0)
+		if pose in ["jump", "double_jump", "dash"]:
+			_sprite.frame = mini(frame, _sprite.hframes - 1)
+		else:
+			_sprite.frame = frame % _sprite.hframes

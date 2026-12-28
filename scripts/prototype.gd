@@ -1,5 +1,6 @@
 extends Node2D
 
+const Tuning = preload("res://scripts/action_tuning.gd")
 const RunnerScript = preload("res://scripts/runner_character.gd")
 
 @export_range(0.0, 1.5, 0.1) var swap_cooldown_duration := 1.5
@@ -12,6 +13,7 @@ const RunnerScript = preload("res://scripts/runner_character.gd")
 @onready var actions: Node = $PlayerActions
 @onready var debug_label: Label = $CanvasLayer/DebugLabel
 
+var tuning := Tuning.new()
 var selected_index := -1
 var characters: Array[RunnerCharacter] = []
 var _swap_cooldown_left := 0.0
@@ -20,11 +22,13 @@ var _dodge_cooldown_left := 0.0
 func _ready() -> void:
 	camera.position = get_viewport_rect().size * 0.5
 	_spawn_party()
+	input_router.tuning = tuning
+	actions.tuning = tuning
 	input_router.horizontal_axis_changed.connect(_on_horizontal_axis_changed)
 	input_router.jump_pressed.connect(_on_jump_pressed)
 	input_router.dash_requested.connect(_on_dash_requested)
-	input_router.vertical_dash_requested.connect(_on_vertical_dash_requested)
-	input_router.attack_pressed.connect(actions.request_attack)
+	input_router.up_jump_requested.connect(_on_up_jump_requested)
+	input_router.attack_pressed.connect(_on_attack_pressed)
 	input_router.guard_changed.connect(actions.set_guarding)
 	input_router.swap_requested.connect(_select_character)
 	input_router.skill_pressed.connect(actions.request_skill)
@@ -40,6 +44,7 @@ func _process(delta: float) -> void:
 	var viewport_size := get_viewport_rect().size
 	character.global_position.x = clampf(character.global_position.x, 24.0, viewport_size.x - 24.0)
 	character.global_position.y = clampf(character.global_position.y, 28.0, viewport_size.y - 28.0)
+	character.update_visual(delta, actions.visible_attack_step(), actions.attack_airborne, actions.attack_facing, actions.is_guarding)
 	_update_debug(character)
 
 func _spawn_party() -> void:
@@ -54,7 +59,7 @@ func _spawn_party() -> void:
 		var character: RunnerCharacter = RunnerScript.new()
 		character.character_label = spec[0]
 		character.body_color = spec[1]
-		character.belt_speed = belt.conveyor_speed
+		character.tuning = tuning
 		character.position = start_position
 		character.set_physics_process(false)
 		party.add_child(character)
@@ -72,14 +77,20 @@ func _on_dash_requested(direction: int) -> void:
 	if selected_index >= 0:
 		characters[selected_index].request_dash(direction)
 
-func _on_vertical_dash_requested() -> void:
+func _on_up_jump_requested() -> void:
 	if selected_index >= 0:
-		characters[selected_index].request_vertical_dash()
+		characters[selected_index].request_up_jump()
+
+func _on_attack_pressed() -> void:
+	if selected_index >= 0:
+		var character := characters[selected_index]
+		actions.request_attack(character.is_airborne(), character.facing)
 
 func _on_dodge_pressed() -> void:
 	if selected_index < 0 or _dodge_cooldown_left > 0.0:
 		return
-	characters[selected_index].request_dodge()
+	if not characters[selected_index].request_dodge():
+		return
 	_dodge_cooldown_left = dodge_cooldown_duration
 	actions.report_dodge()
 
@@ -104,7 +115,7 @@ func _update_debug(character: RunnerCharacter) -> void:
 	var jump_state := "%d/%d" % [character.jumps_used, character.jump_count_limit]
 	var swap_text := "준비" if _swap_cooldown_left <= 0.0 else "%.1f초" % _swap_cooldown_left
 	var dodge_text := "준비" if _dodge_cooldown_left <= 0.0 else "%.1f초" % _dodge_cooldown_left
-	debug_label.text = "LAST FRONTIER | v1.1 input prototype\n선택: %s (Q/W/E/R) | 교체: %s\n화면 위치: %.1f, %.1f\n화면 수평 속도: %.1f | 벨트 속도: %.1f / 800\n점프: %s | 회피: %s | 액션: %s\nFPS: %d\n\n← → 이동/같은 방향 두 번 대시 | ↑ 두 번 위 대시 | X 점프/2단 점프 | Z 공격 | C 방어 | Space 회피 | A/S/D/F 스킬" % [character.character_label, swap_text, character.global_position.x, character.global_position.y, character.velocity.x, world_speed, jump_state, dodge_text, actions.status_text, Engine.get_frames_per_second()]
+	debug_label.text = "LAST FRONTIER | v1.1 input prototype\n선택: %s (Q/W/E/R) | 교체: %s\n화면 위치: %.1f, %.1f\n화면 수평 속도: %.1f | 벨트 속도: %.1f / 800\n점프: %s | 윗점: %d/%d | 회피: %s | 액션: %s\nFPS: %d\n\n← → 이동/같은 방향 두 번 대시 | ↑ 두 번 윗점 | X 점프/2단 점프 | Z 공격 | C 방어 | Space 회피 | A/S/D/F 스킬" % [character.character_label, swap_text, character.global_position.x, character.global_position.y, character.velocity.x, world_speed, jump_state, character.up_jumps_used, tuning.up_jump_limit, dodge_text, actions.status_text, Engine.get_frames_per_second()]
 
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size

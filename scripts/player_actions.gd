@@ -1,24 +1,53 @@
 extends Node
 
-@export var combo_window := 0.45
-@export_range(1, 5) var combo_steps := 3
+const Tuning = preload("res://scripts/action_tuning.gd")
+const COMBO_STEPS := 3
+
 @export var feedback_duration := 0.8
 
+var tuning: Tuning
 var is_guarding := false
 var combo_index := 0
+var attack_airborne := false
+var attack_facing := 1
 var _combo_time_left := 0.0
+var _interval_left := 0.0
+var _pose_left := 0.0
+var _recovery_left := 0.0
 var _feedback_time_left := 0.0
 var status_text := "대기"
 
 func _process(delta: float) -> void:
 	_combo_time_left = maxf(0.0, _combo_time_left - delta)
+	_interval_left = maxf(0.0, _interval_left - delta)
+	_pose_left = maxf(0.0, _pose_left - delta)
+	_recovery_left = maxf(0.0, _recovery_left - delta)
 	_feedback_time_left = maxf(0.0, _feedback_time_left - delta)
-	if _feedback_time_left <= 0.0 and not is_guarding:
-		status_text = "대기"
+	if _feedback_time_left <= 0.0:
+		status_text = "방어 입력 중" if is_guarding else "대기"
 
-func request_attack() -> void:
-	combo_index = combo_index % combo_steps + 1 if _combo_time_left > 0.0 else 1
-	_combo_time_left = combo_window
+func visible_attack_step() -> int:
+	return combo_index if _pose_left > 0.0 else 0
+
+func request_attack(airborne: bool, facing: int) -> void:
+	if _interval_left > 0.0:
+		return
+	if _pose_left > 0.0:
+		if not tuning.allow_attack_during_motion:
+			return
+	elif _recovery_left > 0.0:
+		return
+	var continues := _combo_time_left > 0.0 and (tuning.cross_environment_combo or airborne == attack_airborne)
+	if not continues:
+		combo_index = 1
+	elif not tuning.hold_final_combo or combo_index < COMBO_STEPS:
+		combo_index = combo_index % COMBO_STEPS + 1
+	attack_airborne = airborne
+	attack_facing = facing
+	_combo_time_left = tuning.combo_window
+	_interval_left = tuning.attack_interval
+	_pose_left = tuning.attack_pose_time
+	_recovery_left = _pose_left + tuning.attack_recovery
 	_show_feedback("기본 공격 %d 입력" % combo_index)
 
 func set_guarding(value: bool) -> void:
