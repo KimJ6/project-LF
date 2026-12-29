@@ -15,6 +15,7 @@ signal dodge_pressed
 const Tuning = preload("res://scripts/action_tuning.gd")
 
 var tuning: Tuning
+var game_input_enabled := true
 var horizontal_axis := 0.0
 var _left_down := false
 var _right_down := false
@@ -47,7 +48,7 @@ func _clear_game_input() -> void:
 func _input(event: InputEvent) -> void:
 	# SpinBox의 LineEdit가 포커스를 가진 동안에는 입력 문자를 게임 조작으로도 처리하지 않는다.
 	# 패널 밖에서는 기존대로 게임 입력을 받으므로 패널 사용 후 바로 플레이할 수 있다.
-	if _is_editing_tuning_value():
+	if not game_input_enabled or _is_editing_tuning_value():
 		return
 	if event is InputEventKey and event.echo:
 		return

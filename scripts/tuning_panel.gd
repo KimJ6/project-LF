@@ -36,6 +36,49 @@ const SECTIONS := {
 		"attack_recovery": ["모션 종료 후 입력 제한", 0, 1, 0.01, " 초"],
 		"animation_speed": ["이동 애니메이션 속도", 0.1, 4, 0.1, " 배"],
 	},
+	"전투": {
+		"player_attack_damage": ["기본 공격력", 1, 200, 1, ""],
+		"player_attack_range": ["공격 전방 범위", 1, 300, 1, " px"],
+		"player_attack_height": ["공격 높이", 1, 240, 1, " px"],
+		"guard_reduction": ["방어 피해 감소 비율", 0, 1, 0.05, ""],
+		"dodge_invulnerability": ["회피 무적 시간", 0, 1, 0.01, " 초"],
+		"player_hit_duration": ["플레이어 피격 연출", 0.05, 2, 0.05, " 초"],
+	},
+	"언데드": {
+		"undead_hp": ["최대 체력 (생성 시)", 1, 500, 1, ""],
+		"undead_damage": ["공격력", 1, 200, 1, ""],
+		"undead_speed": ["이동 속도", 0, 1000, 1, " px/s"],
+		"undead_attack_distance": ["공격 거리", 10, 200, 1, " px"],
+		"undead_attack_windup": ["공격 준비", 0.05, 2, 0.05, " 초"],
+		"undead_attack_recovery": ["공격 후 시간", 0.05, 2, 0.05, " 초"],
+		"undead_jump_speed": ["점프 속도", 100, 1000, 10, " px/s"],
+		"undead_jump_cooldown": ["점프 재사용", 0, 5, 0.1, " 초"],
+		"undead_follow_jump_distance": ["점프 추종 거리", 0, 500, 1, " px"],
+		"undead_obstacle_distance": ["장애물 감지", 10, 200, 1, " px"],
+		"undead_hit_duration": ["피격 점멸", 0.05, 2, 0.05, " 초"],
+		"undead_death_flash_duration": ["사망 점멸", 0, 5, 0.1, " 초"],
+		"undead_spawn_interval": ["생성 간격", 0.5, 30, 0.5, " 초"],
+		"undead_spawn_limit": ["최대 개체 수", 1, 20, 1, " 마리"],
+	},
+	"생존": {
+		"player_death_motion_duration": ["사망 모션", 0.1, 3, 0.1, " 초"],
+		"player_death_flash_duration": ["사망 점멸", 0, 5, 0.1, " 초"],
+		"player_respawn_delay": ["부활 대기", 0, 5, 0.1, " 초"],
+		"player_respawn_x": ["부활 위치 X", 24, 1256, 1, " px"],
+		"player_respawn_y": ["부활 위치 Y", 28, 500, 1, " px"],
+	},
+	"비행 몬스터": {
+		"flying_hp": ["최대 체력 (생성 시)", 1, 500, 1, ""],
+		"flying_damage": ["투사체 공격력", 1, 200, 1, ""],
+		"flying_speed": ["이동 속도", 0, 1000, 1, " px/s"],
+		"flying_min_distance": ["최소 유지 거리", 0, 600, 1, " px"],
+		"flying_max_distance": ["최대 유지 거리", 0, 800, 1, " px"],
+		"flying_vertical_offset": ["플레이어 위 고도", 0, 400, 1, " px"],
+		"flying_projectile_speed": ["투사체 속도", 1, 1500, 1, " px/s"],
+		"flying_fire_interval": ["발사 간격", 0.1, 10, 0.1, " 초"],
+		"flying_spawn_interval": ["생성 간격", 0.5, 30, 0.5, " 초"],
+		"flying_spawn_limit": ["최대 개체 수", 1, 20, 1, " 마리"],
+	},
 }
 
 @onready var prototype: Node = get_parent()
@@ -130,7 +173,7 @@ func _add_setting(parent: VBoxContainer, key: String, spec: Array) -> void:
 	spin.value_changed.connect(func(value: float) -> void: _apply_value(key, value))
 
 func _apply_value(key: String, value: Variant) -> void:
-	tuning.set(key, int(value) if key == "up_jump_limit" else value)
+	tuning.set(key, int(value) if tuning.get(key) is int else value)
 	if key == "belt_speed" or key == "belt_paused":
 		belt.conveyor_speed = tuning.effective_belt_speed()
 

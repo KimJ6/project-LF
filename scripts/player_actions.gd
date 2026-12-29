@@ -29,14 +29,14 @@ func _process(delta: float) -> void:
 func visible_attack_step() -> int:
 	return combo_index if _pose_left > 0.0 else 0
 
-func request_attack(airborne: bool, facing: int) -> void:
+func request_attack(airborne: bool, facing: int) -> bool:
 	if _interval_left > 0.0:
-		return
+		return false
 	if _pose_left > 0.0:
 		if not tuning.allow_attack_during_motion:
-			return
+			return false
 	elif _recovery_left > 0.0:
-		return
+		return false
 	var continues := _combo_time_left > 0.0 and (tuning.cross_environment_combo or airborne == attack_airborne)
 	if not continues:
 		combo_index = 1
@@ -49,6 +49,15 @@ func request_attack(airborne: bool, facing: int) -> void:
 	_pose_left = tuning.attack_pose_time
 	_recovery_left = _pose_left + tuning.attack_recovery
 	_show_feedback("기본 공격 %d 입력" % combo_index)
+	return true
+
+func cancel_combat() -> void:
+	combo_index = 0
+	_combo_time_left = 0.0
+	_interval_left = 0.0
+	_pose_left = 0.0
+	_recovery_left = 0.0
+	set_guarding(false)
 
 func set_guarding(value: bool) -> void:
 	is_guarding = value

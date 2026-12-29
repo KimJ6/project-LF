@@ -27,7 +27,7 @@ position = Vector2(640, 360)
 
 [node name="DebugLabel" type="Label" parent="CanvasLayer"]
 offset_left = 18.0
-offset_top = 14.0
+offset_top = 218.0
 theme_override_font_sizes/font_size = 18
 
 [node name="TuningPanel" type="CanvasLayer" parent="."]

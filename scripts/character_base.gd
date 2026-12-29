@@ -7,6 +7,7 @@ class_name LFCharacter
 var movement_type := "Base"
 var is_selected := false
 var _crouched := false
+var _body_shape: CollisionShape2D
 
 func _ready() -> void:
 	var shape := CollisionShape2D.new()
@@ -16,13 +17,14 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position.y = -37.0
 	shape.disabled = not is_selected
+	_body_shape = shape
 	add_child(shape)
 	queue_redraw()
 
 func set_selected(value: bool) -> void:
 	is_selected = value
-	if is_inside_tree() and get_child_count() > 0:
-		(get_child(0) as CollisionShape2D).set_deferred("disabled", not value)
+	if is_instance_valid(_body_shape):
+		_body_shape.set_deferred("disabled", not value)
 	queue_redraw()
 
 func _draw() -> void:
@@ -38,7 +40,7 @@ func set_crouched(value: bool) -> void:
 	if _crouched == value:
 		return
 	_crouched = value
-	var shape := get_child(0) as CollisionShape2D
+	var shape := _body_shape
 	var capsule := shape.shape as CapsuleShape2D
 	capsule.height = 48.0 if value else 74.0
 	shape.position.y = -capsule.height * 0.5

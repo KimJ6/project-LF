@@ -1,7 +1,10 @@
 extends "res://scripts/character_base.gd"
 class_name RunnerCharacter
 
+signal jumped
+
 const Tuning = preload("res://scripts/action_tuning.gd")
+const Hurtbox = preload("res://scripts/combat_hurtbox.gd")
 const SPRITE_GROUND_OFFSET_Y := -56.0
 const REFERENCE_BELT_SPEED := 170.0
 const SHEETS := {
@@ -14,6 +17,7 @@ const SHEETS := {
 	"attack_air": preload("res://resource/sprites/katana_fox/attack_air_3f.png"),
 	"block_run": preload("res://resource/sprites/katana_fox/block_run.png"),
 	"block_air": preload("res://resource/sprites/katana_fox/block_air.png"),
+	"hit": preload("res://resource/sprites/katana_fox/hit.png"),
 }
 
 @export var air_turn_resistance := 2800.0
@@ -39,11 +43,15 @@ var _up_was_moving := false
 var _dodge_direction := 1
 var _dodge_time_left := 0.0
 var _active_dodge_speed := 0.0
+var _invulnerability_left := 0.0
+var hurtbox: Hurtbox
 var _horizontal_pose := false
 var _horizontal_pose_direction := 1
 var _sprite := Sprite2D.new()
 var _pose := ""
 var _pose_time := 0.0
+var respawn_falling := false
+var _hit_time := 0.0
 
 func _ready() -> void:
 	super._ready()
@@ -86,6 +94,7 @@ func request_up_jump() -> void:
 	up_jumps_used += 1
 	_up_distance_left = tuning.up_jump_distance
 	_active_up_speed = tuning.up_jump_speed
+	jumped.emit()
 
 func request_dodge() -> bool:
 	if (is_airborne() and not tuning.air_dodge) or tuning.dodge_duration <= 0.0:
@@ -93,7 +102,27 @@ func request_dodge() -> bool:
 	_dodge_direction = facing
 	_dodge_time_left = tuning.dodge_duration
 	_active_dodge_speed = tuning.dodge_speed
+	_invulnerability_left = tuning.dodge_invulnerability
 	return true
+
+func is_invulnerable() -> bool:
+	return _invulnerability_left > 0.0
+
+func show_hit() -> void:
+	_hit_time = tuning.player_hit_duration
+	_pose = ""
+
+func cancel_motion() -> void:
+	_horizontal_axis = 0.0
+	_jump_requested = false
+	_dash_distance_left = 0.0
+	_dodge_time_left = 0.0
+	_invulnerability_left = 0.0
+	_up_distance_left = 0.0
+	_up_was_moving = false
+	_horizontal_pose = false
+	velocity = Vector2.ZERO
+	_hit_time = 0.0
 
 func copy_motion_from(source: RunnerCharacter) -> void:
 	global_position = source.global_position
@@ -106,18 +135,33 @@ func copy_motion_from(source: RunnerCharacter) -> void:
 	_jump_requested = false
 	_dash_distance_left = 0.0
 	_dodge_time_left = 0.0
+	_invulnerability_left = 0.0
 	_up_distance_left = source._up_distance_left
 	_active_up_speed = source._active_up_speed
 	_up_was_moving = source._up_was_moving
 	_horizontal_pose = false
+	_hit_time = source._hit_time
+	source._hit_time = 0.0
 
 func _can_jump() -> bool:
 	return jumps_used < jump_count_limit and (not tuning.share_second_jump or up_jumps_used == 0)
 
 func _physics_process(delta: float) -> void:
+	if respawn_falling:
+		velocity.x = 0.0
+		velocity.y += gravity * delta
+		move_and_slide()
+		grounded = is_on_floor()
+		if grounded:
+			jumps_used = 0
+			up_jumps_used = 0
+			_air_jump_used = false
+		return
+	_invulnerability_left = maxf(0.0, _invulnerability_left - delta)
 	var was_grounded := grounded
 	var jumping := _jump_requested and _can_jump()
 	if jumping:
+		jumped.emit()
 		_air_jump_used = _air_jump_used or not grounded
 		velocity.y = -jump_speed if jumps_used == 0 else -double_jump_speed
 		jumps_used += 1
@@ -155,6 +199,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y += gravity * delta
 	_up_was_moving = moving_up
 	move_and_slide()
+	var viewport_size := get_viewport_rect().size
+	global_position = global_position.clamp(Vector2(24.0, 28.0), viewport_size - Vector2(24.0, 28.0))
 	grounded = is_on_floor()
 	if is_on_ceiling():
 		_up_distance_left = 0.0
@@ -164,12 +210,16 @@ func _physics_process(delta: float) -> void:
 		_air_jump_used = false
 		_up_distance_left = 0.0
 
-func update_visual(delta: float, attack_step: int, attack_airborne: bool, attack_facing: int, guarding: bool) -> void:
+func update_visual(delta: float, attack_step: int, attack_airborne: bool, attack_facing: int, guarding: bool, dying := false, flashing := false) -> void:
 	var pose := "idle"
 	var direction := facing
 	var belt_speed := tuning.effective_belt_speed()
 	var has_move_input := not is_zero_approx(_horizontal_axis)
-	if attack_step > 0:
+	if dying:
+		pose = "hit"
+	elif _hit_time > 0.0:
+		pose = "hit"
+	elif attack_step > 0:
 		pose = "attack_air" if attack_airborne else "attack_ground"
 		direction = attack_facing
 	elif _up_was_moving:
@@ -192,7 +242,13 @@ func update_visual(delta: float, attack_step: int, attack_airborne: bool, attack
 		_sprite.texture = SHEETS[pose]
 		_sprite.hframes = int(_sprite.texture.get_width() / 192.0)
 	_sprite.flip_h = direction < 0
-	if attack_step > 0:
+	if flashing and int(_pose_time * 10.0) % 2 == 0:
+		_sprite.modulate = Color(1, 1, 1, 0.2)
+	elif not dying and _hit_time > 0.0 and int(_pose_time * 16.0) % 2 == 0:
+		_sprite.modulate = Color(1.0, 0.45, 0.45)
+	else:
+		_sprite.modulate = Color.WHITE
+	if pose in ["attack_air", "attack_ground"]:
 		_sprite.frame = attack_step - 1
 	else:
 		var playback_scale := tuning.animation_speed
@@ -205,7 +261,8 @@ func update_visual(delta: float, attack_step: int, attack_airborne: bool, attack
 				playback_scale *= belt_scale
 		_pose_time += delta * playback_scale
 		var frame := int(_pose_time * 12.0)
-		if pose in ["jump", "double_jump", "dash"]:
+		if pose in ["jump", "double_jump", "dash", "hit"]:
 			_sprite.frame = mini(frame, _sprite.hframes - 1)
 		else:
 			_sprite.frame = frame % _sprite.hframes
+	_hit_time = maxf(0.0, _hit_time - delta)
